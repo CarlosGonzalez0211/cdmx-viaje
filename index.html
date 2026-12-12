@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="theme-color" content="#f3eee4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#141012" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Viaje">
+  <meta name="format-detection" content="telephone=no">
+  <title>Viaje</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preload" href="fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/jakarta.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="vendor/leaflet.css">
+  <link rel="stylesheet" href="app.css">
+  <script src="vendor/leaflet.js" defer></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <noscript><p class="boot">Activa JavaScript para abrir el viaje.</p></noscript>
+
+  <p id="boot" class="boot" role="status">Abriendo…</p>
+
+  <main id="lock" class="lock" hidden>
+    <div class="lock-poster" aria-hidden="true">
+      <span>Viaje</span>
+    </div>
+    <form id="lock-form" class="lock-form" novalidate>
+      <h1>Solo el grupo</h1>
+      <label for="code">Código del viaje</label>
+      <input id="code" name="code" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-describedby="lock-error">
+      <p id="lock-error" class="lock-error" role="alert"></p>
+      <button id="lock-button" class="btn btn-accent btn-block" type="submit">
+        <span>Entrar</span><span class="btn-dot" aria-hidden="true"></span>
+      </button>
+      <p class="lock-hint">Se recuerda en este teléfono hasta que toquen “Cerrar”.</p>
+    </form>
+  </main>
+
+  <div id="app" class="app" hidden>
+    <main id="main">
+      <section id="view-hoy" class="view" aria-label="Hoy" hidden></section>
+      <section id="view-plan" class="view" aria-label="Plan" hidden></section>
+      <section id="view-mapa" class="view" aria-label="Mapa" hidden></section>
+      <section id="view-info" class="view" aria-label="Info" hidden></section>
+    </main>
+    <nav id="tabs" class="tabs" aria-label="Secciones"></nav>
+  </div>
+</body>
+</html>
