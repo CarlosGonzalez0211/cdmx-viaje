@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Viaje",
   "short_name": "Viaje",
-  "description": "App privada del viaje",
+  "description": "App del viaje",
   "lang": "es-MX",
   "start_url": "./",
   "scope": "./",

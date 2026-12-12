@@ -1,13 +1,13 @@
-// Offline shell. Bump VERSION after changing any file in site/ other than data.enc.json.
-const VERSION = 'v4';
+// Offline shell. Bump VERSION after changing any file in site/ other than viaje.json.
+const VERSION = 'v7';
 const CACHE = `viaje-${VERSION}`;
-const DATA = 'data.enc.json';
+const DATA = 'viaje.json';
 const SHELL = [
   './',
   'index.html',
   'app.css',
   'app.js',
-  'crypto.js',
+  'install.js',
   'manifest.webmanifest',
   'icons/ui.js',
   'icons/icon-192.png',
@@ -28,8 +28,7 @@ async function isTripData(response) {
   if (!response.ok) return false;
   try {
     const body = await response.clone().json();
-    const hex = (v) => typeof v === 'string' && /^(?:[0-9a-f]{2})+$/.test(v);
-    return Number.isInteger(body.iterations) && hex(body.salt) && hex(body.iv) && hex(body.data);
+    return Array.isArray(body.dias) && Array.isArray(body.lugares) && Array.isArray(body.vuelos);
   } catch {
     return false;
   }
@@ -40,7 +39,7 @@ async function precache() {
   const cache = await caches.open(CACHE);
   const fresh = (url) => new Request(url, { cache: 'reload' });
   const data = await fetch(fresh(DATA));
-  if (!await isTripData(data)) throw new Error('data.enc.json is not valid');
+  if (!await isTripData(data)) throw new Error('viaje.json is not valid');
   await cache.addAll(SHELL.map(fresh));
   await cache.put(DATA, data);
 }

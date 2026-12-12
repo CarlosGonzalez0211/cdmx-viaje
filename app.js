@@ -1,13 +1,13 @@
 // Trip companion. Every trip fact on screen comes from the decrypted data; none lives in this file.
-import { decryptTrip } from './crypto.js';
 import { icon } from './icons/ui.js';
 
 const TZ = 'America/Mexico_City';
-const CODE_KEY = 'viaje.codigo';
 const CHECK_KEY = 'viaje.lista';
+const ADDED_KEY = 'viaje.agregados';
 const TABS = [
   ['hoy', 'Hoy', 'ticket'],
   ['plan', 'Plan', 'calendar'],
+  ['eventos', 'Eventos', 'star'],
   ['mapa', 'Mapa', 'map'],
   ['info', 'Info', 'info'],
 ];
@@ -100,7 +100,9 @@ function relative(ms) {
 
 const placeById = (id) => trip.lugares.find((p) => p.id === id);
 const hasPoint = (p) => p && num(p.lat) !== null && num(p.lng) !== null;
-const directions = (p) => `https://www.google.com/maps/dir/?api=1&destination=${num(p.lat)},${num(p.lng)}`;
+// A street address beats hand-placed coordinates when the place has one.
+const directions = (p) => `https://www.google.com/maps/dir/?api=1&destination=${p.direccion
+  ? encodeURIComponent(p.direccion) : `${num(p.lat)},${num(p.lng)}`}`;
 
 function tripDates() {
   const dates = [];
@@ -123,8 +125,36 @@ const activities = () => (trip.actividades ?? []).filter(Boolean).map((a) => ({
   actividad: true,
 }));
 
+/* ---------- suggested events: what each phone adds is kept in that phone ---------- */
+
+const stored = (key) => {
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? {};
+  } catch {
+    return {};
+  }
+};
+
+const suggestions = () => trip.sugerencias ?? [];
+
+const added = () => {
+  const saved = stored(ADDED_KEY);
+  return suggestions().filter((s) => saved[s.id]).map((s) => ({
+    id: s.id,
+    titulo: s.nombre,
+    tipo: s.categoria,
+    nota: [s.precio && `Precio: ${s.precio}`, s.nota].filter(Boolean).join('. '),
+    link: safeUrl(s.link),
+    fecha: saved[s.id].fecha,
+    hora: saved[s.id].hora || null,
+    place: { nombre: s.recinto, nota: s.nombre, direccion: s.direccion, lat: s.lat, lng: s.lng, tipo: 'actividades' },
+    actividad: true,
+    agregado: true,
+  }));
+};
+
 function days() {
-  const extra = activities();
+  const extra = [...activities(), ...added()];
   return tripDates().map((fecha, index) => {
     const day = trip.dias.find((d) => d.fecha === fecha);
     const planned = (day?.eventos ?? []).map((e) => ({ ...e, fecha, place: placeById(e.lugar) }));
@@ -167,12 +197,14 @@ const masthead = (title, eyebrow) => `
     <h1>${esc(title)}</h1>
   </header>`;
 
-const placeName = (e) => (e.place && !e.actividad ? e.place.nombre : '');
+const placeName = (e) => (e.agregado ? `${e.place.nombre} · ${e.place.direccion}`
+  : e.place && !e.actividad ? e.place.nombre : '');
 
 function eventActions(e, kind = 'quiet') {
   const items = [];
   if (hasPoint(e.place)) items.push(button(directions(e.place), 'Cómo llegar', { kind, glyph: 'route' }));
   if (e.link) items.push(button(e.link, 'Abrir enlace', { kind, glyph: 'external' }));
+  if (e.agregado) items.push(`<button type="button" class="btn btn-quiet" data-remove="${esc(e.id)}"><span>Quitar</span><span class="btn-dot" aria-hidden="true">−</span></button>`);
   return items.length ? `<div class="actions">${items.join('')}</div>` : '';
 }
 
@@ -390,6 +422,84 @@ function renderPlan(arg) {
       </section>` : ''}`;
 }
 
+/* ---------- Eventos ---------- */
+
+const CATEGORIES = [
+  ['todo', 'Todo'], ['comedia', 'Comedia'], ['concierto', 'Música'], ['bazar', 'Bazares'],
+  ['teatro', 'Teatro'], ['expo', 'Museos'], ['deporte', 'Deporte'], ['experiencia', 'Experiencias'],
+];
+const picker = { day: 'todo', category: 'todo' };
+
+const minutesOf = (hora) => Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3, 5));
+
+// Warns when the chosen day and time run into the flights or the concert.
+function clash(fecha, hora) {
+  const t = hora ? minutesOf(hora) : null;
+  if (fecha === trip.concierto?.fecha && t !== null && t >= 16 * 60) return 'Choca con el concierto de NSQK.';
+  if (fecha === trip.inicio && t !== null && t < 14 * 60) return 'Ese día apenas van llegando.';
+  if (fecha === trip.fin && (t === null || t >= 15 * 60)) return 'Ojo: ese día salen al aeropuerto a las 17:30.';
+  return '';
+}
+
+function suggestionCard(s, saved) {
+  const mine = saved[s.id];
+  const fecha = mine?.fecha ?? (s.fechas.includes(picker.day) ? picker.day : s.fechas[0]);
+  const hora = mine ? mine.hora : s.hora ?? '';
+  const link = safeUrl(s.link);
+  const warning = clash(fecha, hora);
+  return `
+    <li class="idea${mine ? ' is-added' : ''}" data-event="${esc(s.id)}">
+      ${tag(CATEGORIES.find((c) => c[0] === s.categoria)?.[1] ?? s.categoria)}
+      ${tag(s.confirmado ? 'Verificado' : 'Por confirmar', s.confirmado ? '' : 'tag-accent')}
+      <h3>${esc(s.nombre)}</h3>
+      <p class="event-place">${esc(s.recinto)}</p>
+      <p class="event-note">${esc(s.direccion)}</p>
+      <p class="event-note">${esc(s.fechas.map((f) => `${weekdayShort(f)} ${dayNumber(f)}`).join(', '))} · ${esc(s.hora ?? 'hora sin publicar')} · ${esc(s.precio)}</p>
+      ${s.nota ? `<p class="event-note">${esc(s.nota)}</p>` : ''}
+      <div class="when">
+        <label>Día<select data-field="fecha"${mine ? ' disabled' : ''}>${s.fechas.map((f) => `
+          <option value="${esc(f)}"${f === fecha ? ' selected' : ''}>${esc(capital(weekdayShort(f)))} ${dayNumber(f)}</option>`).join('')}</select></label>
+        <label>Hora<input type="time" data-field="hora" value="${esc(hora)}"${mine ? ' disabled' : ''}></label>
+      </div>
+      ${warning ? `<p class="callout">${esc(warning)}</p>` : ''}
+      <div class="actions">
+        ${mine
+    ? `<button type="button" class="btn btn-ink" data-remove="${esc(s.id)}"><span>Agregado · Quitar</span><span class="btn-dot" aria-hidden="true">${icon('check')}</span></button>`
+    : `<button type="button" class="btn btn-accent" data-add="${esc(s.id)}"><span>Agregar al itinerario</span><span class="btn-dot" aria-hidden="true">+</span></button>`}
+        ${button(directions(s), 'Cómo llegar', { kind: 'quiet', glyph: 'route' })}
+        ${link ? button(link, 'Ver fuente', { kind: 'quiet', glyph: 'external' }) : ''}
+      </div>
+    </li>`;
+}
+
+function renderEventos() {
+  const saved = stored(ADDED_KEY);
+  const list = suggestions()
+    .filter((s) => picker.day === 'todo' || s.fechas.includes(picker.day))
+    .filter((s) => picker.category === 'todo' || s.categoria === picker.category);
+  const chip = (group, id, label) => `
+    <button type="button" data-pick="${group}" data-value="${esc(id)}" aria-pressed="${picker[group] === id}">${esc(label)}</button>`;
+  return `
+    ${masthead('Eventos', trip.titulo)}
+    <div class="chips rise" style="--i:1" role="group" aria-label="Filtrar por día">
+      ${chip('day', 'todo', 'Todos')}${tripDates().map((f) => chip('day', f, `${capital(weekdayShort(f))} ${dayNumber(f)}`)).join('')}
+    </div>
+    <div class="chips rise" style="--i:1" role="group" aria-label="Filtrar por tipo">
+      ${CATEGORIES.map(([id, label]) => chip('category', id, label)).join('')}
+    </div>
+    <p class="fine">Revisado el ${esc(dayMonth(trip.sugerenciasRevisado ?? trip.actualizado))}. Todavía falta que se anuncien cosas: confirmen antes de comprar. Lo que agreguen se guarda solo en este teléfono.</p>
+    <ul class="ideas events-list">${list.map((s) => suggestionCard(s, saved)).join('')
+    || '<li><p>No hay nada anunciado con ese filtro.</p></li>'}</ul>`;
+}
+
+// Redraws the current screen after adding or removing, keeping focus on the same card.
+function changed(id) {
+  painted.eventos = painted.plan = painted.hoy = null;
+  if (map.leaflet) { drawMap(); }
+  render();
+  $(`#view-eventos [data-event="${CSS.escape(id)}"] button`)?.focus({ preventScroll: true });
+}
+
 /* ---------- Mapa ---------- */
 
 const map = { leaflet: null, layer: null, markers: [], filter: 'todo', tilesFailed: false };
@@ -399,7 +509,7 @@ const kindOf = (tipo) => (tipo === 'hospedaje' || tipo === 'concierto' ? tipo
 const glyphOf = (kind) => KINDS.find((k) => k[0] === kind)[2];
 
 function points() {
-  return [...trip.lugares.filter(hasPoint), ...activities().map((a) => a.place).filter(Boolean)]
+  return [...trip.lugares.filter(hasPoint), ...[...activities(), ...added()].map((a) => a.place).filter(hasPoint)]
     .map((p) => ({ ...p, kind: kindOf(p.tipo) }));
 }
 
@@ -697,8 +807,6 @@ function renderInfo() {
     ${block('utiles', 'Útiles', useful(), 5)}
     <footer class="foot">
       <p>Datos actualizados el ${esc(dayMonth(trip.actualizado))}.</p>
-      <button type="button" class="btn btn-quiet" id="forget"><span>Cerrar</span><span class="btn-dot" aria-hidden="true">${icon('lock')}</span></button>
-      <p class="fine">Olvida el código en este teléfono.</p>
     </footer>`;
 }
 
@@ -741,6 +849,7 @@ function render() {
   }
   if (view === 'mapa') showMap();
   if (view === 'info') paint(view, renderInfo());
+  if (view === 'eventos') paint(view, renderEventos());
 
   const target = view === 'info' && arg ? document.getElementById(arg) : null;
   if (target) target.scrollIntoView({ block: 'start' });
@@ -776,14 +885,52 @@ function start() {
     const place = event.target.closest('[data-place]');
     if (place) focusPlace(Number(place.dataset.place));
 
-    if (event.target.closest('#forget')) {
-      localStorage.removeItem(CODE_KEY);
-      history.replaceState(null, '', location.pathname + location.search);
-      location.reload();
+    const pick = event.target.closest('[data-pick]');
+    if (pick) {
+      const { pick: group, value } = pick.dataset;
+      picker[group] = value;
+      paint('eventos', renderEventos());
+      $(`#view-eventos [data-pick="${group}"][data-value="${value}"]`)?.focus({ preventScroll: true });
+      $('#view-eventos').classList.remove('enter');
+    }
+
+    const add = event.target.closest('[data-add]');
+    if (add) {
+      const card = add.closest('[data-event]');
+      const saved = stored(ADDED_KEY);
+      saved[add.dataset.add] = { fecha: $('[data-field="fecha"]', card).value, hora: $('[data-field="hora"]', card).value };
+      localStorage.setItem(ADDED_KEY, JSON.stringify(saved));
+      $('#view-eventos').classList.remove('enter');
+      changed(add.dataset.add);
+    }
+
+    const remove = event.target.closest('[data-remove]');
+    if (remove) {
+      const saved = stored(ADDED_KEY);
+      delete saved[remove.dataset.remove];
+      localStorage.setItem(ADDED_KEY, JSON.stringify(saved));
+      $(`#view-${route().view}`).classList.remove('enter');
+      changed(remove.dataset.remove);
     }
   });
 
   $('#app').addEventListener('change', (event) => {
+    // The clash warning follows the day and time being chosen.
+    const field = event.target.closest('[data-field]');
+    if (field) {
+      const card = field.closest('[data-event]');
+      const text = clash($('[data-field="fecha"]', card).value, $('[data-field="hora"]', card).value);
+      let note = $('.callout', card);
+      if (!note) {
+        note = document.createElement('p');
+        note.className = 'callout';
+        $('.when', card).after(note);
+      }
+      note.textContent = text;
+      note.hidden = !text;
+      painted.eventos = null;
+      return;
+    }
     const box = event.target.closest('[data-check]');
     if (!box) return;
     const saved = checks();
@@ -794,103 +941,32 @@ function start() {
     painted.info = null;
   });
 
-  window.addEventListener('hashchange', () => {
-    const code = takeHashCode();
-    if (code === null) render();
-  });
+  window.addEventListener('hashchange', render);
   window.addEventListener('online', () => { map.tilesFailed = false; mapNotice(); });
   window.addEventListener('offline', mapNotice);
   document.addEventListener('visibilitychange', tick);
   setInterval(tick, 30000);
 }
 
-/* ---------- unlock ---------- */
+/* ---------- load ---------- */
 
-// "#codigo=XXXX" unlocks and is wiped from the address bar right away.
-function takeHashCode() {
-  if (!location.hash.startsWith('#codigo=')) return null;
-  const raw = location.hash.slice('#codigo='.length);
-  history.replaceState(null, '', location.pathname + location.search);
+async function load() {
   try {
-    return decodeURIComponent(raw);
+    const response = await fetch('viaje.json', { cache: 'no-cache' });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    trip = await response.json();
   } catch {
-    return raw;
+    $('#boot').textContent = 'No se pudo cargar el viaje. Conéctate a internet y vuelve a intentar.';
+    return;
   }
-}
-
-async function loadPayload() {
-  const response = await fetch('data.enc.json', { cache: 'no-cache' });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return response.json();
-}
-
-function showLock(message = '') {
   $('#boot').hidden = true;
-  $('#app').hidden = true;
-  $('#lock').hidden = false;
-  $('#lock-error').textContent = message;
-  $('#code').setAttribute('aria-invalid', String(Boolean(message)));
+  $('#app').hidden = false;
+  start();
+  render();
 }
 
-async function unlock(codes) {
-  if (!globalThis.crypto?.subtle) {
-    showLock('Este navegador no puede abrir el viaje. Entra con una dirección https.');
-    return;
-  }
-  let payload;
-  try {
-    payload = await loadPayload();
-  } catch {
-    showLock('No se pudo cargar el viaje. Conéctate a internet y vuelve a intentar.');
-    return;
-  }
-  for (const code of codes) {
-    try {
-      const data = await decryptTrip(payload, code);
-      if (trip) return;
-      localStorage.setItem(CODE_KEY, code.trim());
-      trip = data;
-      $('#boot').hidden = true;
-      $('#lock').hidden = true;
-      $('#app').hidden = false;
-      $('#code').value = '';
-      start();
-      render();
-      return;
-    } catch (error) {
-      if (error.name !== 'OperationError') {
-        showLock('Algo falló al abrir el viaje. Recarga la página.');
-        throw error;
-      }
-    }
-  }
-  showLock('Ese código no abre el viaje. Revisa que esté completo.');
-}
-
-$('#lock-form').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const code = $('#code').value;
-  if (!code.trim()) {
-    showLock('Escribe el código del viaje.');
-    return;
-  }
-  const submit = $('#lock-button');
-  submit.disabled = true;
-  $('#lock-error').textContent = '';
-  await unlock([code]).finally(() => { submit.disabled = false; });
-});
-
-// A link with #codigo opened while the lock screen is already showing.
-window.addEventListener('hashchange', () => {
-  if (trip) return;
-  const code = takeHashCode();
-  if (code !== null) unlock([code]);
-});
-
-const first = takeHashCode();
-const known = [first, localStorage.getItem(CODE_KEY)].filter(Boolean);
-if (known.length) unlock(known);
-else showLock();
+localStorage.removeItem('viaje.codigo'); // left over from when the app asked for a code
+load();
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => { /* the app still works online */ });

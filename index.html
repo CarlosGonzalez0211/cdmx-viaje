@@ -22,32 +22,19 @@
   <link rel="stylesheet" href="app.css">
   <script src="vendor/leaflet.js" defer></script>
   <script type="module" src="app.js"></script>
+  <script type="module" src="install.js"></script>
 </head>
 <body>
   <noscript><p class="boot">Activa JavaScript para abrir el viaje.</p></noscript>
 
   <p id="boot" class="boot" role="status">Abriendo…</p>
 
-  <main id="lock" class="lock" hidden>
-    <div class="lock-poster" aria-hidden="true">
-      <span>Viaje</span>
-    </div>
-    <form id="lock-form" class="lock-form" novalidate>
-      <h1>Solo el grupo</h1>
-      <label for="code">Código del viaje</label>
-      <input id="code" name="code" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-describedby="lock-error">
-      <p id="lock-error" class="lock-error" role="alert"></p>
-      <button id="lock-button" class="btn btn-accent btn-block" type="submit">
-        <span>Entrar</span><span class="btn-dot" aria-hidden="true"></span>
-      </button>
-      <p class="lock-hint">Se recuerda en este teléfono hasta que toquen “Cerrar”.</p>
-    </form>
-  </main>
-
   <div id="app" class="app" hidden>
     <main id="main">
+      <aside class="install" data-install hidden></aside>
       <section id="view-hoy" class="view" aria-label="Hoy" hidden></section>
       <section id="view-plan" class="view" aria-label="Plan" hidden></section>
+      <section id="view-eventos" class="view" aria-label="Eventos" hidden></section>
       <section id="view-mapa" class="view" aria-label="Mapa" hidden></section>
       <section id="view-info" class="view" aria-label="Info" hidden></section>
     </main>
